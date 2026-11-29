@@ -114,8 +114,8 @@ npm run dev
 ### Pruebas
 
 ```bash
-cd backend && .venv/bin/pytest          # 104 tests
-cd frontend && npm test                 # 32 tests (Vitest + Testing Library)
+cd backend && .venv/bin/pytest          # 123 tests
+cd frontend && npm test                 # 40 tests (Vitest + Testing Library)
 ```
 
 ### Consideraciones de producción
@@ -463,13 +463,49 @@ texto plano en ninguna parte — solo el blob Fernet.
   comandos de prueba para ambos stacks, y consideraciones de
   producción), en vez de instrucciones dispersas por cada fase.
 
+## Autenticación
+
+Se reemplazó el usuario de desarrollo único por autenticación real:
+
+- `POST /auth/register` (registro abierto, sin invitación ni aprobación
+  de administrador todavía — cualquiera que llegue a la API puede crear
+  una cuenta), `POST /auth/login` (devuelve un JWT), `GET /auth/me`.
+- `app/api/deps.py::get_current_user` valida el JWT de verdad (firma,
+  expiración, que el usuario exista y esté activo) — ya no crea ni
+  reutiliza un usuario fijo.
+- Los endpoints de `/executions` (los 12), `/bankroll` y
+  `/operators/{id}/session` exigen un token válido **y** verifican que
+  el recurso (la ejecución, el bankroll, la sesión) pertenezca al
+  usuario autenticado — otro usuario logueado recibe 404, no 403, para
+  no confirmar siquiera que el recurso existe.
+- Frontend: páginas `/login` y `/register`, el token vive en
+  `localStorage`, un interceptor de axios lo adjunta a cada petición y
+  cierra la sesión automáticamente ante un 401, y `RequireAuth` protege
+  todas las demás rutas.
+- 19 tests nuevos (123 en total): registro/login (éxito, contraseña
+  incorrecta, email duplicado, usuario inactivo, contraseña nunca en
+  texto plano), rechazo sin token o con token inválido, y el aislamiento
+  entre usuarios (un usuario no puede ver, listar ni actuar sobre la
+  ejecución de otro). Verificado también en vivo: dos usuarios reales
+  registrados contra un servidor real, cada uno con su propio bankroll
+  aislado, y 401 confirmado sin token.
+
+**Lo que NO cubre todavía:** `/operators`, `/agents`, `/opportunities`,
+`/scanner` y `/config` siguen abiertos sin autenticación — son
+infraestructura compartida (no hay un concepto de "dueño" para un
+operador o un agente en el diseño actual), así que protegerlos
+requeriría antes decidir un modelo de roles (`User.is_admin` ya existe
+en el modelo pero ningún endpoint lo usa todavía). No hay recuperación
+de contraseña, verificación de email, ni expiración/revocación de
+tokens antes de su vencimiento (24 h por defecto,
+`ACCESS_TOKEN_EXPIRE_MINUTES`).
+
 ### Lo que NO está implementado todavía
 
 - Ningún operador tiene un conector de ejecución o de cuotas real — y no
   lo tendrá hasta que este proyecto obtenga autorización, documentación
   de API y credenciales verificadas de alguno de ellos. Mientras tanto
   `REAL_EXECUTION_ENABLED` permanece en `false`.
-- Autenticación de usuarios (login/JWT) — los modelos y utilidades de
-  seguridad (hash de contraseñas, cifrado de credenciales) existen, pero no
-  hay endpoints de login todavía; toda la API atribuye las acciones a un
-  único usuario de desarrollo.
+- Un modelo de roles/permisos más allá de "usuario autenticado" (el
+  campo `is_admin` existe pero no gatea nada todavía), recuperación de
+  contraseña y verificación de email.

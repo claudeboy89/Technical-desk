@@ -1,4 +1,5 @@
 import os
+import uuid
 
 os.environ["DATABASE_URL"] = "postgresql+psycopg2://surebet:surebet@localhost:5432/surebet_scanner_test"
 os.environ.setdefault("CREDENTIALS_ENCRYPTION_KEY", "zGUQ8nkyxqO24S0_UKbw1yl62kK6c-8_zX1vNNiYUxk=")
@@ -38,7 +39,12 @@ def db_session():
 
 
 @pytest.fixture()
-def client(db_session):
+def anon_client(db_session):
+    """An unauthenticated TestClient — no Authorization header. Use this
+    directly to test the auth endpoints themselves or 401 behavior;
+    everything else should use `client`, which is already logged in.
+    """
+
     def _override_get_db():
         try:
             yield db_session
@@ -49,3 +55,22 @@ def client(db_session):
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def client(anon_client):
+    """A TestClient already registered, logged in, and carrying a real
+    JWT on every request — this is what almost every test should use.
+    Each test gets its own freshly registered user (and therefore its
+    own bankroll), since db_session wipes all tables between tests.
+    """
+    email = f"{uuid.uuid4()}@example.com"
+    password = "test-password-123"
+    register = anon_client.post(
+        "/auth/register", json={"email": email, "password": password}
+    )
+    assert register.status_code == 201, register.text
+    login = anon_client.post("/auth/login", json={"email": email, "password": password})
+    assert login.status_code == 200, login.text
+    anon_client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+    return anon_client

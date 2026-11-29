@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     agents,
+    auth,
     bankroll,
     config,
     executions,
@@ -27,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(auth.router)
 app.include_router(config.router)
 app.include_router(operators.router)
 app.include_router(agents.router)

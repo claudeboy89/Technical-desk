@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../lib/api";
+import { clearToken } from "../lib/auth";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard" },
@@ -18,6 +21,19 @@ export function AppLayout() {
   const navigate = useNavigate();
   const currentNavTo =
     NAV_ITEMS.find((item) => item.to === location.pathname)?.to ?? "/";
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .get<{ email: string }>("/auth/me")
+      .then((res) => setUserEmail(res.data.email))
+      .catch(() => setUserEmail(null));
+  }, []);
+
+  const logout = () => {
+    clearToken();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-gray-100 md:flex-row">
@@ -42,6 +58,16 @@ export function AppLayout() {
             </NavLink>
           ))}
         </nav>
+
+        <div className="mt-auto space-y-2 border-t border-surface-border pt-4">
+          {userEmail && <p className="truncate px-2 text-xs text-gray-500">{userEmail}</p>}
+          <button
+            onClick={logout}
+            className="w-full rounded-md px-3 py-2 text-left text-sm text-gray-300 hover:bg-surface-border/60"
+          >
+            Cerrar sesión
+          </button>
+        </div>
       </aside>
 
       <div className="flex-1 overflow-x-hidden">
@@ -59,6 +85,12 @@ export function AppLayout() {
               </option>
             ))}
           </select>
+          <button
+            onClick={logout}
+            className="shrink-0 rounded-md border border-surface-border px-2 py-1.5 text-xs text-gray-300"
+          >
+            Salir
+          </button>
         </header>
         <main className="p-4 md:p-6">
           <Outlet />
