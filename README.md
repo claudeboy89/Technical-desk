@@ -4,8 +4,11 @@ Plataforma para detectar y ejecutar semi-automáticamente oportunidades de
 arbitraje deportivo (surebets), con panel de oportunidades, administración de
 operadores/agentes y gestión de capital.
 
-Estado: en construcción por fases (ver sección 17 del encargo). Este README
-se actualizará al cierre de cada fase.
+Estado: las 8 fases del encargo (sección 17) están completas. El sistema
+corre de punta a punta con un conector simulado — ningún operador tiene
+hoy una integración real autorizada (ver "Lo que NO está implementado",
+al final). El detalle de cada fase queda documentado más abajo como
+referencia histórica.
 
 ## Arquitectura
 
@@ -16,54 +19,121 @@ se actualizará al cierre de cada fase.
 - `docker-compose.yml`: orquesta Postgres, Redis, backend, worker Celery y
   frontend.
 
-Cada operador de apuestas es una fila en la tabla `operators` más, en fases
-posteriores, un módulo conector bajo `backend/app/connectors/operators/`
-— agregar un operador nuevo no requiere reconstruir la aplicación.
+Cada operador de apuestas es una fila en la tabla `operators` más un
+conector bajo `backend/app/connectors/quotes/` (cuotas) y
+`backend/app/connectors/execution/` (ejecución) — agregar un operador
+nuevo no requiere reconstruir la aplicación (hoy todos usan el
+simulador; ver Fase 7).
 
-## Desarrollo local
+## Instalación y despliegue
 
-### Backend
+### Requisitos
+
+- Python 3.11 o superior (desarrollado y probado con 3.13).
+- Node.js 20 o superior.
+- PostgreSQL 16 y Redis 7 (vienen incluidos si usas Docker Compose).
+- Docker + Docker Compose, solo si eliges la opción de despliegue con un
+  comando.
+
+### Variables de entorno (`backend/.env`, a partir de `.env.example`)
+
+| Variable | Qué es | Notas |
+|---|---|---|
+| `DATABASE_URL` | Cadena de conexión a Postgres | Con Docker Compose se sobreescribe para apuntar al servicio `postgres` |
+| `REDIS_URL` | Cadena de conexión a Redis | Igual, se sobreescribe hacia el servicio `redis` |
+| `SECRET_KEY` | Firma de tokens (JWT no implementado aún) | Cambiar en cualquier entorno real |
+| `CREDENTIALS_ENCRYPTION_KEY` | Clave Fernet que cifra credenciales de operador (`operator_sessions`) y sesiones guardadas | **Obligatoria** antes de usar `/operators/{id}/session`; generar con el comando de abajo. Perderla hace irrecuperables las sesiones ya guardadas |
+| `DEFAULT_BANKROLL_COP` | Capital inicial de un bankroll nuevo | Sección 10, por defecto 1.000.000 |
+| `REAL_EXECUTION_ENABLED` | Interruptor global de ejecución real | Debe quedar en `false` — ver Fase 7. Encenderlo sin que además `Operator.connector_verified` esté en `true` y exista una clase real registrada no tiene ningún efecto: el simulador se sigue usando |
+| `CORS_ALLOW_ORIGINS` | Orígenes permitidos para el frontend | Lista JSON; ajustar al dominio real en producción |
+
+```bash
+cd backend
+cp .env.example .env
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# pega el resultado en CREDENTIALS_ENCRYPTION_KEY dentro de .env
+```
+
+### Opción A — todo con Docker Compose
+
+Arranca Postgres, Redis, el backend (con migraciones y seed automáticos),
+el worker y el beat de Celery, y el frontend, con un solo comando:
+
+```bash
+cp backend/.env.example backend/.env
+# generar y pegar CREDENTIALS_ENCRYPTION_KEY como arriba
+docker compose up --build
+```
+
+- Backend: http://localhost:8000 · Frontend: http://localhost:4173
+- El backend corre `alembic upgrade head` y ambos scripts de seed
+  (idempotentes) en cada arranque, así que no hace falta ejecutarlos a mano.
+- `VITE_API_URL` del frontend se fija en el build (`docker-compose.yml`,
+  `args:` del servicio `frontend`) — si el backend no queda accesible en
+  `http://localhost:8000` desde el navegador, cambia ese valor y
+  reconstruye con `docker compose build frontend`.
+
+**Nota de alcance:** este `docker-compose.yml` fue revisado línea por
+línea y validado con `docker compose config` (sintaxis correcta), pero
+no se ejecutó con `docker compose up` en este entorno de desarrollo
+porque no tiene un daemon de Docker disponible — pruébalo en tu máquina
+antes de un despliegue real.
+
+### Opción B — desarrollo local sin Docker
+
+Backend (requiere Postgres y Redis corriendo en `localhost`):
 
 ```bash
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-cp .env.example .env   # y generar CREDENTIALS_ENCRYPTION_KEY (ver comentario en el archivo)
+cp .env.example .env   # y generar CREDENTIALS_ENCRYPTION_KEY, ver arriba
 .venv/bin/alembic upgrade head
-.venv/bin/python scripts/seed_operators.py        # carga BetPlay, Wplay, 1xBet, Stake, Betsson, Codere
-.venv/bin/python scripts/seed_reference_data.py   # carga Sport/Market (football/1x2) que el detector necesita
+.venv/bin/python scripts/seed_operators.py        # BetPlay, Wplay, 1xBet, Stake, Betsson, Codere
+.venv/bin/python scripts/seed_reference_data.py   # Sport/Market (football/1x2) que el detector necesita
 .venv/bin/uvicorn app.main:app --reload
 ```
 
 Para que el scanner recolecte y detecte automáticamente (no solo con
-`POST /scanner/tick` manual) hace falta Redis y, en procesos aparte:
+`POST /scanner/tick` manual), en procesos aparte:
 
 ```bash
 .venv/bin/celery -A app.workers.celery_app worker --loglevel=info
 .venv/bin/celery -A app.workers.celery_app beat --loglevel=info
 ```
 
-Tests:
-
-```bash
-cd backend
-.venv/bin/pytest
-```
-
-### Frontend
+Frontend:
 
 ```bash
 cd frontend
 npm install
-cp .env.example .env
+cp .env.example .env   # VITE_API_URL=http://localhost:8000 por defecto
 npm run dev
 ```
 
-### Con Docker Compose
+### Pruebas
 
 ```bash
-docker compose up --build
+cd backend && .venv/bin/pytest          # 104 tests
+cd frontend && npm test                 # 32 tests (Vitest + Testing Library)
 ```
+
+### Consideraciones de producción
+
+- Nunca subas `backend/.env` a git (ya está en `.gitignore`) ni lo
+  incluyas en una imagen Docker (ver `backend/.dockerignore`) — contiene
+  `CREDENTIALS_ENCRYPTION_KEY`, que cifra credenciales reales de
+  operador una vez existan.
+- Genera una `CREDENTIALS_ENCRYPTION_KEY` propia por entorno (nunca
+  reutilices la de desarrollo); perderla o rotarla sin migrar invalida
+  toda sesión de operador guardada (tendrían que volver a configurarse).
+- `REAL_EXECUTION_ENABLED` es solo uno de los tres candados de la Fase 7
+  — no actives ejecución real sin además verificar cada operador
+  (`connector_verified`) y registrar su conector real en código.
+- Copias de seguridad de PostgreSQL (sección 12) no están automatizadas
+  por este proyecto — usa las herramientas estándar de tu proveedor
+  (`pg_dump`/snapshots administrados).
+- Ajusta `CORS_ALLOW_ORIGINS` al dominio real del frontend.
 
 ## Estado de las fases
 
@@ -74,7 +144,7 @@ docker compose up --build
 - **Fase 5** (interfaz React y conexión con backend): completada — ver más abajo.
 - **Fase 6** (agentes independientes por operador): completada — ver más abajo.
 - **Fase 7** (conectores de ejecución autorizados, ejecución real deshabilitada): completada — ver más abajo.
-- Fase 8: pendiente.
+- **Fase 8** (pruebas integrales y documentación de instalación/despliegue): completada — ver más abajo.
 
 ### Qué incluye la Fase 2
 
@@ -342,7 +412,58 @@ configuré una sesión con credenciales de prueba, y confirmé por SQL
 directo que `encrypted_payload` en `operator_sessions` no contiene el
 texto plano en ninguna parte — solo el blob Fernet.
 
-### Lo que NO está implementado todavía (pendiente de fases siguientes)
+### Qué incluye la Fase 8
+
+- **Prueba de integración de punta a punta**
+  (`backend/tests/test_integration_full_flow.py`): a diferencia del
+  resto de la suite, que aísla un módulo por archivo, esta prueba recorre
+  todo el sistema a través de la API real — crea operadores, activa sus
+  agentes, corre un ciclo del scanner con el simulador de cuotas real
+  (sin mockear nada), detecta una oportunidad, y la ejecuta de punta a
+  punta (seleccionar → validar → preparar → autorizar → enviar) hasta
+  `completed`, verificando el bankroll en cada paso. Encuentra la
+  combinación de operadores que produce arbitraje en el momento real de
+  la corrida (sin horarios fijos ni datos inventados), así que no es
+  frágil ante cuándo se ejecute.
+- **Pruebas en el frontend** (antes no existían): se agregó Vitest +
+  Testing Library (`npm test`, 32 tests) cubriendo las utilidades puras
+  (`formatCOP`, `formatPercent`, `formatDateTime`, `formatAge`,
+  `apiErrorMessage` con ambos formatos de error de FastAPI), los
+  componentes base (`Badge`, `Button`, `Card`, `ErrorBanner`,
+  `EmptyState`) y una página completa (Configuración) con la API
+  simulada, incluyendo el camino de error.
+- **Correcciones encontradas al revisar `docker-compose.yml` y los
+  Dockerfiles línea por línea** (nunca se habían ejecutado antes, ya que
+  este contenedor de desarrollo no tiene un daemon de Docker):
+  1. Faltaba el servicio `beat` de Celery — sin él, el scanner nunca
+     corre solo en un despliegue con Docker Compose, solo con
+     `POST /scanner/tick` manual.
+  2. El backend nunca sembraba operadores ni datos de referencia
+     (Sport/Market) al arrancar — un `docker compose up` producía un
+     sistema vacío. Ahora el comando del servicio `backend` corre ambos
+     scripts de seed (idempotentes) antes de levantar Uvicorn.
+  3. `VITE_API_URL` estaba declarado como variable de *runtime* del
+     contenedor del frontend, pero Vite la incrusta en el JavaScript en
+     tiempo de *build* — en la práctica nunca llegaba a afectar nada, y
+     el frontend siempre usaba el valor por defecto de `api.ts`. Se
+     corrigió pasándola como `ARG` de Docker (`frontend/Dockerfile`) y
+     `build.args` en `docker-compose.yml`.
+  4. No existía `.dockerignore` en ningún lado: una imagen construida en
+     este propio contenedor habría copiado `.venv/` (cientos de MB,
+     binarios específicos de esta plataforma) y, más grave,
+     `backend/.env` — horneando `CREDENTIALS_ENCRYPTION_KEY` directo en
+     una capa de la imagen. Se agregaron `backend/.dockerignore` y
+     `frontend/.dockerignore`.
+  `docker compose config` valida la sintaxis correctamente, pero
+  **`docker compose up` no se ejecutó en este entorno** (sin daemon de
+  Docker disponible aquí) — pruébalo antes de un despliegue real.
+- **Documentación de instalación y despliegue** consolidada en una
+  sección propia de este README (requisitos, tabla de variables de
+  entorno, dos rutas de instalación —Docker Compose y manual—,
+  comandos de prueba para ambos stacks, y consideraciones de
+  producción), en vez de instrucciones dispersas por cada fase.
+
+### Lo que NO está implementado todavía
 
 - Ningún operador tiene un conector de ejecución o de cuotas real — y no
   lo tendrá hasta que este proyecto obtenga autorización, documentación
@@ -350,4 +471,5 @@ texto plano en ninguna parte — solo el blob Fernet.
   `REAL_EXECUTION_ENABLED` permanece en `false`.
 - Autenticación de usuarios (login/JWT) — los modelos y utilidades de
   seguridad (hash de contraseñas, cifrado de credenciales) existen, pero no
-  hay endpoints de login todavía.
+  hay endpoints de login todavía; toda la API atribuye las acciones a un
+  único usuario de desarrollo.
