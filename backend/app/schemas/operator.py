@@ -19,7 +19,7 @@ class OperatorBase(BaseModel):
 
 
 class OperatorCreate(OperatorBase):
-    slug: str
+    slug: str | None = None
 
 
 class OperatorUpdate(BaseModel):

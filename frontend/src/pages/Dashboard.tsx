@@ -1,18 +1,17 @@
 import { useEffect, useState } from "react";
+import { Badge, Card, EmptyState, ErrorBanner } from "../components/ui";
 import { api } from "../lib/api";
-
-interface Operator {
-  id: string;
-  slug: string;
-  name: string;
-  status: string;
-}
+import { apiErrorMessage } from "../lib/apiError";
+import { formatCOP } from "../lib/format";
+import type { Bankroll, Operator, Surebet } from "../types";
 
 export function Dashboard() {
-  const [apiStatus, setApiStatus] = useState<"checking" | "ok" | "down">(
-    "checking",
-  );
+  const [apiStatus, setApiStatus] = useState<"checking" | "ok" | "down">("checking");
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [bankroll, setBankroll] = useState<Bankroll | null>(null);
+  const [prematchCount, setPrematchCount] = useState(0);
+  const [liveCount, setLiveCount] = useState(0);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api
@@ -20,10 +19,16 @@ export function Dashboard() {
       .then(() => setApiStatus("ok"))
       .catch(() => setApiStatus("down"));
 
+    api.get<Operator[]>("/operators").then((res) => setOperators(res.data));
+    api.get<Bankroll>("/bankroll").then((res) => setBankroll(res.data));
     api
-      .get<Operator[]>("/operators")
-      .then((res) => setOperators(res.data))
-      .catch(() => setOperators([]));
+      .get<Surebet[]>("/opportunities/prematch")
+      .then((res) => setPrematchCount(res.data.length))
+      .catch(() => undefined);
+    api
+      .get<Surebet[]>("/opportunities/live")
+      .then((res) => setLiveCount(res.data.length))
+      .catch((err) => setError(apiErrorMessage(err)));
   }, []);
 
   return (
@@ -46,27 +51,39 @@ export function Dashboard() {
         </p>
       </div>
 
-      <div className="rounded-lg border border-surface-border bg-surface-raised p-6">
-        <h2 className="text-lg font-medium text-gray-100">Operadores</h2>
-        <ul className="mt-3 divide-y divide-surface-border">
-          {operators.map((op) => (
-            <li
-              key={op.id}
-              className="flex items-center justify-between py-2 text-sm"
-            >
-              <span>{op.name}</span>
-              <span className="rounded bg-surface-border px-2 py-0.5 text-xs uppercase tracking-wide text-gray-300">
-                {op.status}
-              </span>
-            </li>
-          ))}
-          {operators.length === 0 && (
-            <li className="py-2 text-sm text-gray-500">
-              No hay operadores disponibles aún.
-            </li>
-          )}
-        </ul>
+      <ErrorBanner message={error} />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Card>
+          <div className="text-xs uppercase text-gray-500">Capital disponible</div>
+          <div className="mt-1 text-2xl font-semibold text-emerald-400">
+            {bankroll ? formatCOP(bankroll.available_capital) : "—"}
+          </div>
+        </Card>
+        <Card>
+          <div className="text-xs uppercase text-gray-500">Oportunidades prepartido</div>
+          <div className="mt-1 text-2xl font-semibold text-gray-100">{prematchCount}</div>
+        </Card>
+        <Card>
+          <div className="text-xs uppercase text-gray-500">Oportunidades en vivo</div>
+          <div className="mt-1 text-2xl font-semibold text-gray-100">{liveCount}</div>
+        </Card>
       </div>
+
+      <Card title="Operadores">
+        {operators.length === 0 ? (
+          <EmptyState>No hay operadores disponibles aún.</EmptyState>
+        ) : (
+          <ul className="divide-y divide-surface-border">
+            {operators.map((op) => (
+              <li key={op.id} className="flex items-center justify-between py-2 text-sm">
+                <span className="text-gray-100">{op.name}</span>
+                <Badge value={op.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }

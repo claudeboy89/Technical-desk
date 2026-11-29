@@ -62,7 +62,8 @@ docker compose up --build
 - **Fase 2** (estructura y modelos de datos): completada — ver más abajo.
 - **Fase 3** (motor de surebets y pruebas matemáticas): completada — ver más abajo.
 - **Fase 4** (ExecutionManager, simulador y estados de ejecución): completada — ver más abajo.
-- Fases 5–8: pendientes.
+- **Fase 5** (interfaz React y conexión con backend): completada — ver más abajo.
+- Fases 6–8: pendientes.
 
 ### Qué incluye la Fase 2
 
@@ -175,11 +176,60 @@ entrada manual/de prueba — no hay un feed de resultados en vivo que la
 dispare automáticamente (eso requeriría una integración adicional, fuera
 del alcance de esta fase).
 
+### Qué incluye la Fase 5
+
+Las 10 secciones del encargo (sección 16) están construidas y conectadas al
+backend real, no como mockups:
+
+- **Dashboard**: estado de la API, capital disponible, conteo de
+  oportunidades y lista de operadores en vivo.
+- **Scanner**: enciende/apaga el scanner (mismo `RuntimeConfig` que
+  Configuración), agentes activos y conteo de oportunidades.
+- **Oportunidades prepartido / en vivo**: lista filtrable (deporte, ROI
+  mínimo) de `Surebet` reales, con las cuotas de cada pata resueltas a
+  nombre de operador; cada una tiene un campo de capital y un botón
+  "Ejecutar" que crea la `Execution` (Etapa 1) y navega a su detalle.
+- **Ejecución**: detalle de una `Execution` con los botones de cada etapa
+  (Validar → Preparar → Autorizar → Enviar → Reconciliar/Cerrar con
+  exposición/Cancelar, según el estado actual), tabla de patas con cuota/
+  stake solicitado vs. aceptado, y — cuando el estado es `partial` — la
+  tarjeta de exposición (sección 9) con capital comprometido, selecciones
+  sin cobertura y las alternativas de cobertura sugeridas.
+- **Historial**: ejecuciones cerradas (completadas/fallidas/canceladas/
+  cerradas con exposición) con exportación a CSV (sección 11).
+- **Capital**: disponible/reservado/comprometido/ganancia/pérdida
+  realizada desde `/bankroll`.
+- **Operadores**: alta, edición de estado/conector y eliminación — crea
+  también su agente al darlo de alta.
+- **Agentes**: estado, intervalo de consulta y antigüedad máxima de cuota
+  por agente, editables en línea.
+- **Configuración**: `RuntimeConfig` (encendido, intervalos, ROI mínimo) y
+  estado de "ejecución real" (siempre deshabilitada por ahora).
+
+Tema oscuro con Tailwind, navegación lateral en escritorio y un selector
+desplegable en el header para móvil (antes no existía ninguna forma de
+navegar en viewport angosto — corregido en esta fase).
+
+**Verificado con Playwright contra el backend real** (no solo build
+limpio): recorrido completo de las 10 secciones, flujo de ejecución de
+punta a punta creando una oportunidad real y llevándola a `completed`
+desde la UI, y el caso de exposición parcial con su tarjeta de cobertura.
+Esa verificación encontró y corrigió tres fallos reales:
+1. La tarjeta de exposición no se mostraba por un cierre (`closure`)
+   obsoleto en `ExecutionDetail.tsx` que leía `execution.status` antes de
+   que la respuesta de la carga inicial lo hubiera actualizado.
+2. El esquema `OperatorCreate.slug` era obligatorio en el backend pero el
+   formulario lo ofrecía como opcional, causando un 422 al crear un
+   operador sin slug.
+3. Los mensajes de error de validación de FastAPI (422) vienen como una
+   lista de objetos, no un string — `apiErrorMessage` sólo manejaba el
+   caso de `detail` como string y mostraba el error crudo de axios.
+4. Las tablas anchas (Operadores, Agentes) cortaban la última columna en
+   viewports angostos — ahora cada tabla tiene su propio scroll
+   horizontal contenido.
+
 ### Lo que NO está implementado todavía (pendiente de fases siguientes)
 
-- El resto de las pantallas de la interfaz (Scanner, Oportunidades,
-  Ejecución, Historial, Capital, Operadores, Agentes, Configuración) —
-  solo existen como placeholders navegables (Fase 5).
 - Agentes recolectores reales por operador y tareas Celery periódicas
   (Fase 6). El worker Celery arranca pero no tiene tareas registradas aún.
 - Conectores de ejecución reales — permanecerán deshabilitados

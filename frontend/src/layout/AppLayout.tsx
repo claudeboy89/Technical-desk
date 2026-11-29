@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 const NAV_ITEMS = [
   { to: "/", label: "Dashboard" },
@@ -14,8 +14,13 @@ const NAV_ITEMS = [
 ];
 
 export function AppLayout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const currentNavTo =
+    NAV_ITEMS.find((item) => item.to === location.pathname)?.to ?? "/";
+
   return (
-    <div className="flex min-h-screen bg-surface text-gray-100">
+    <div className="flex min-h-screen flex-col bg-surface text-gray-100 md:flex-row">
       <aside className="hidden w-60 flex-col border-r border-surface-border bg-surface-raised p-4 md:flex">
         <div className="mb-6 px-2 text-lg font-semibold tracking-tight">
           Surebet Scanner
@@ -39,9 +44,21 @@ export function AppLayout() {
         </nav>
       </aside>
 
-      <div className="flex-1">
-        <header className="flex items-center justify-between border-b border-surface-border bg-surface-raised px-4 py-3 md:hidden">
-          <span className="font-semibold">Surebet Scanner</span>
+      <div className="flex-1 overflow-x-hidden">
+        <header className="flex items-center justify-between gap-3 border-b border-surface-border bg-surface-raised px-4 py-3 md:hidden">
+          <span className="shrink-0 font-semibold">Surebet Scanner</span>
+          <select
+            value={currentNavTo}
+            onChange={(e) => navigate(e.target.value)}
+            className="min-w-0 flex-1 rounded-md border border-surface-border bg-surface px-2 py-1.5 text-sm text-gray-100"
+            aria-label="Navegación"
+          >
+            {NAV_ITEMS.map((item) => (
+              <option key={item.to} value={item.to}>
+                {item.label}
+              </option>
+            ))}
+          </select>
         </header>
         <main className="p-4 md:p-6">
           <Outlet />
