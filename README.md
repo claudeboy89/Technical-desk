@@ -60,7 +60,8 @@ docker compose up --build
 
 - **Fase 1** (diagnóstico): completada — repositorio estaba vacío.
 - **Fase 2** (estructura y modelos de datos): completada — ver más abajo.
-- Fases 3–8: pendientes.
+- **Fase 3** (motor de surebets y pruebas matemáticas): completada — ver más abajo.
+- Fases 4–8: pendientes.
 
 ### Qué incluye la Fase 2
 
@@ -79,9 +80,45 @@ docker compose up --build
   Playwright).
 - `docker-compose.yml` y Dockerfiles para backend, worker Celery y frontend.
 
+### Qué incluye la Fase 3
+
+- `backend/app/services/surebet_engine.py`: motor de arbitraje puro (sin
+  base de datos), con Decimal en todos los cálculos de dinero/cuotas para
+  evitar error de punto flotante:
+  - `implied_probability`, `implied_probability_sum`, `is_arbitrage`,
+    `roi_percent` — fórmulas de la sección 5 (`S = Σ(1/cuota_i)`,
+    `ROI = (1/S - 1) * 100`).
+  - `effective_odds` — contempla comisiones del operador sobre la
+    ganancia neta.
+  - `distribute_stakes` — `Stake_i = Capital * (1/cuota_i) / S`, con
+    redondeo a centavos que concilia para sumar exactamente el capital
+    (nunca más) y verifica que la ganancia quede igualada entre
+    resultados (propiedad fundamental del arbitraje).
+  - `evaluate_surebet` — valida y calcula una oportunidad completa:
+    rechaza mercados incompatibles (cobertura exacta de selecciones),
+    selecciones duplicadas, cuotas desactualizadas o con timestamp
+    futuro, cuotas inválidas (≤ 1), ausencia real de arbitraje, ROI neto
+    por debajo del mínimo configurado, y límites de apuesta (mínimo/
+    máximo) por operador. Cada rechazo lanza `SurebetValidationError`
+    con un código estable (`stale_quote`, `no_arbitrage`,
+    `incompatible_market`, etc.) para que capas superiores decidan cómo
+    mostrarlo.
+- 28 tests unitarios (`backend/tests/test_surebet_engine.py`) cubriendo
+  las fórmulas matemáticas, la propiedad de ganancia igualada entre
+  piernas, comisiones, y cada motivo de rechazo. Suite completa: 36
+  tests pasando.
+
+**Nota de alcance:** este motor es puro (no toca la base de datos ni las
+cuotas reales). La detección contra cuotas en vivo — agrupar `Quote` por
+evento/mercado, elegir la mejor cuota por selección entre operadores y
+persistir en `Surebet` — depende de que existan cuotas reales, lo cual
+llega con los agentes recolectores de la Fase 6. Igualmente, "diferencias
+de reglas de liquidación", "apuestas anuladas" y "diferencias de periodo y
+formato" (sección 5) se resuelven en la reconciliación de la Fase 4
+(ExecutionManager), no en el motor matemático.
+
 ### Lo que NO está implementado todavía (pendiente de fases siguientes)
 
-- Motor de cálculo de surebets (Fase 3).
 - ExecutionManager, simulador de operadores y máquina de estados de
   ejecución (Fase 4).
 - El resto de las pantallas de la interfaz (Scanner, Oportunidades,
