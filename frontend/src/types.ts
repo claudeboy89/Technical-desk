@@ -171,5 +171,6 @@ export interface RuntimeConfig {
   prematch_scan_interval_seconds: number;
   live_scan_interval_seconds: number;
   min_roi_percent: number;
+  default_stake_cop: number;
   real_execution_enabled: boolean;
 }

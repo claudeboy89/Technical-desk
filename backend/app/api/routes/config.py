@@ -21,6 +21,7 @@ def read_config(
         prematch_scan_interval_seconds=config.prematch_scan_interval_seconds,
         live_scan_interval_seconds=config.live_scan_interval_seconds,
         min_roi_percent=float(config.min_roi_percent),
+        default_stake_cop=float(config.default_stake_cop),
         real_execution_enabled=settings.real_execution_enabled,
     )
 
@@ -43,5 +44,6 @@ def update_config(
         prematch_scan_interval_seconds=config.prematch_scan_interval_seconds,
         live_scan_interval_seconds=config.live_scan_interval_seconds,
         min_roi_percent=float(config.min_roi_percent),
+        default_stake_cop=float(config.default_stake_cop),
         real_execution_enabled=settings.real_execution_enabled,
     )

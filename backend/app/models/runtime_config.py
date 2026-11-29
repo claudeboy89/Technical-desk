@@ -18,3 +18,7 @@ class RuntimeConfig(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     prematch_scan_interval_seconds: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
     live_scan_interval_seconds: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     min_roi_percent: Mapped[float] = mapped_column(Numeric(6, 3), default=0.5, nullable=False)
+    # Pre-filled stake suggested in the opportunity list (section 8 Etapa 1);
+    # the user can still type a different amount per opportunity before
+    # executing — this only sets the starting value shown.
+    default_stake_cop: Mapped[float] = mapped_column(Numeric(14, 2), default=1_000_000, nullable=False)

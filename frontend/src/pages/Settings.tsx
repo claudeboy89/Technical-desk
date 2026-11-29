@@ -30,6 +30,7 @@ export function Settings() {
         prematch_scan_interval_seconds: config.prematch_scan_interval_seconds,
         live_scan_interval_seconds: config.live_scan_interval_seconds,
         min_roi_percent: config.min_roi_percent,
+        default_stake_cop: config.default_stake_cop,
       });
       setConfig(res.data);
       setSaved(true);
@@ -101,10 +102,29 @@ export function Settings() {
                 type="number"
                 step="0.1"
                 min={0}
+                max={999.999}
                 value={config.min_roi_percent}
                 onChange={(e) => setConfig({ ...config, min_roi_percent: Number(e.target.value) })}
                 className="w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-sm text-gray-100"
               />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-gray-400">
+                Monto de apuesta por defecto (COP)
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={config.default_stake_cop}
+                onChange={(e) =>
+                  setConfig({ ...config, default_stake_cop: Number(e.target.value) })
+                }
+                className="w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-sm text-gray-100"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Valor que aparece pre-llenado al ejecutar una oportunidad; se puede cambiar por
+                oportunidad antes de ejecutar.
+              </p>
             </div>
           </div>
 

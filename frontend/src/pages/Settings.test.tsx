@@ -13,6 +13,7 @@ const baseConfig = {
   prematch_scan_interval_seconds: 60,
   live_scan_interval_seconds: 15,
   min_roi_percent: 1.5,
+  default_stake_cop: 1_000_000,
   real_execution_enabled: false,
 };
 
@@ -66,5 +67,24 @@ describe("Settings page", () => {
     render(<Settings />);
 
     expect(await screen.findByText("HABILITADA")).toBeInTheDocument();
+  });
+
+  it("changing the default stake and saving sends it to the API", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: baseConfig });
+    vi.mocked(api.put).mockResolvedValue({ data: { ...baseConfig, default_stake_cop: 2_000_000 } });
+
+    render(<Settings />);
+    await screen.findByText("Configuración");
+
+    const stakeInput = screen.getByDisplayValue("1000000");
+    await userEvent.clear(stakeInput);
+    await userEvent.type(stakeInput, "2000000");
+    await userEvent.click(screen.getByText("Guardar cambios"));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+    expect(api.put).toHaveBeenCalledWith(
+      "/config",
+      expect.objectContaining({ default_stake_cop: 2000000 }),
+    );
   });
 });

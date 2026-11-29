@@ -4,12 +4,13 @@ import { Button, Card, EmptyState, ErrorBanner } from "../components/ui";
 import { api } from "../lib/api";
 import { apiErrorMessage } from "../lib/apiError";
 import { formatDateTime, formatPercent } from "../lib/format";
-import type { MatchPhase, Operator, Surebet } from "../types";
+import type { MatchPhase, Operator, RuntimeConfig, Surebet } from "../types";
 
 export function Opportunities({ phase }: { phase: MatchPhase }) {
   const navigate = useNavigate();
   const [opportunities, setOpportunities] = useState<Surebet[]>([]);
   const [operators, setOperators] = useState<Record<string, Operator>>({});
+  const [defaultStake, setDefaultStake] = useState("1000000");
   const [minRoi, setMinRoi] = useState("");
   const [sportSlug, setSportSlug] = useState("");
   const [capitalByOpportunity, setCapitalByOpportunity] = useState<Record<string, string>>({});
@@ -26,10 +27,12 @@ export function Opportunities({ phase }: { phase: MatchPhase }) {
     Promise.all([
       api.get<Surebet[]>(`/opportunities/${phase}`, { params }),
       api.get<Operator[]>("/operators"),
+      api.get<RuntimeConfig>("/config"),
     ])
-      .then(([oppsRes, opsRes]) => {
+      .then(([oppsRes, opsRes, configRes]) => {
         setOpportunities(oppsRes.data);
         setOperators(Object.fromEntries(opsRes.data.map((o) => [o.id, o])));
+        setDefaultStake(String(configRes.data.default_stake_cop));
       })
       .catch((err) => setError(apiErrorMessage(err)))
       .finally(() => setLoading(false));
@@ -41,7 +44,7 @@ export function Opportunities({ phase }: { phase: MatchPhase }) {
   const title = phase === "prematch" ? "Oportunidades prepartido" : "Oportunidades en vivo";
 
   const execute = async (surebet: Surebet) => {
-    const capital = capitalByOpportunity[surebet.id] || "1000000";
+    const capital = capitalByOpportunity[surebet.id] || defaultStake;
     setExecutingId(surebet.id);
     setError(null);
     try {
@@ -148,7 +151,7 @@ export function Opportunities({ phase }: { phase: MatchPhase }) {
                     type="number"
                     min={1}
                     placeholder="Capital (COP)"
-                    value={capitalByOpportunity[opp.id] ?? ""}
+                    value={capitalByOpportunity[opp.id] ?? defaultStake}
                     onChange={(e) =>
                       setCapitalByOpportunity((prev) => ({ ...prev, [opp.id]: e.target.value }))
                     }
