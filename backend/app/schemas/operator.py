@@ -28,6 +28,7 @@ class OperatorUpdate(BaseModel):
     jurisdiction: str | None = None
     status: OperatorStatus | None = None
     connector_type: ConnectorType | None = None
+    connector_verified: bool | None = None
     available_sports: list[str] | None = None
     available_markets: list[str] | None = None
     max_poll_frequency_seconds: int | None = None
@@ -41,6 +42,7 @@ class OperatorRead(OperatorBase):
     id: uuid.UUID
     slug: str
     status: OperatorStatus
+    connector_verified: bool
     error_count: int
     created_at: datetime
     updated_at: datetime

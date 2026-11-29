@@ -73,7 +73,8 @@ docker compose up --build
 - **Fase 4** (ExecutionManager, simulador y estados de ejecución): completada — ver más abajo.
 - **Fase 5** (interfaz React y conexión con backend): completada — ver más abajo.
 - **Fase 6** (agentes independientes por operador): completada — ver más abajo.
-- Fases 7–8: pendientes.
+- **Fase 7** (conectores de ejecución autorizados, ejecución real deshabilitada): completada — ver más abajo.
+- Fase 8: pendiente.
 
 ### Qué incluye la Fase 2
 
@@ -289,11 +290,64 @@ sistema detectó automáticamente 3 oportunidades reales (2 prepartido, 1
 en vivo) con ROI calculado por el motor de la Fase 3 — confirmado también
 visualmente en la UI (Agentes, Oportunidades, Scanner).
 
+### Qué incluye la Fase 7
+
+Ninguno de los 6 operadores sembrados (BetPlay, Wplay, 1xBet, Stake,
+Betsson, Codere) tiene hoy una integración real autorizada — este
+proyecto no tiene cuenta, credenciales, documentación de API verificada
+ni acuerdo de partner con ninguno de ellos. Construir un conector "real"
+sin eso sería exactamente lo que la sección 15 prohíbe (inventar
+conectores funcionales, o automatizar sin autorización). Por eso la Fase
+7 no agrega ningún conector operador-específico; en cambio, endurece y
+deja lista la infraestructura para cuando exista autorización real:
+
+- **Triple candado de seguridad** (antes solo existía uno): un conector
+  real de ejecución o de cuotas únicamente se usa si **las tres**
+  condiciones se cumplen a la vez — `REAL_EXECUTION_ENABLED=true`
+  (interruptor global, solo ejecución), la bandera `connector_verified`
+  del operador (el visto bueno humano de que permisos/seguridad/
+  funcionamiento fueron revisados — sección 17) y una clase de conector
+  real registrada en código para ese operador
+  (`REAL_CONNECTORS["slug"] = ...`). Falta cualquiera de las tres y el
+  simulador sigue respondiendo. `connector_verified` se agregó a
+  `Operator` (migración `22860a4d1151`) y cada cambio queda en
+  `AuditLogs` (acción `connector_verified_changed`).
+- **Gestión segura de sesiones de operador** (sección 8 Etapa 4,
+  diferida desde la Fase 4): `operator_session_service.py` cifra
+  (Fernet) y guarda las credenciales de login de un usuario para un
+  operador; `PUT/GET/DELETE /operators/{id}/session`. La API nunca
+  devuelve la credencial, ni siquiera en la respuesta de la misma
+  llamada que la guarda — solo metadata (`is_valid`, `expires_at`,
+  fechas). Solo un conector real, corriendo en el servidor, puede leerla
+  de vuelta descifrada.
+- **Scaffold de conector HTTP real** (`connectors/execution/http_base.py`):
+  la plomería compartida (sesión, cliente HTTP con timeout corto, sin
+  reintentos automáticos — reintentar una apuesta sola arriesga
+  duplicarla) que una implementación real subclasificaría. Deliberadamente
+  no implementa `_build_place_bet_request` ni el resto de los métodos
+  operador-específicos: eso requiere documentación de API real y
+  autorización explícita de ese operador, que no existen todavía.
+- UI: la página Operadores ahora tiene checkbox "Verificado" (con
+  confirmación explícita, ya que queda auditado) y gestión de sesión
+  ("Configurar"/"Borrar").
+- 24 tests nuevos (103 en total): el candado triple probado
+  independientemente en cada una de sus tres condiciones (para
+  ejecución y para cuotas por separado), cifrado/expiración/invalidación
+  de sesiones, los endpoints de sesión (confirmando que el secreto nunca
+  sale en ninguna respuesta), y el scaffold HTTP contra un
+  `httpx.MockTransport` (sin red real).
+
+**Verificado contra Postgres real**: marqué 1xBet como verificado,
+configuré una sesión con credenciales de prueba, y confirmé por SQL
+directo que `encrypted_payload` en `operator_sessions` no contiene el
+texto plano en ninguna parte — solo el blob Fernet.
+
 ### Lo que NO está implementado todavía (pendiente de fases siguientes)
 
-- Conectores de ejecución reales — permanecerán deshabilitados
-  (`REAL_EXECUTION_ENABLED=false`) hasta validar permisos y seguridad
-  (Fase 7).
+- Ningún operador tiene un conector de ejecución o de cuotas real — y no
+  lo tendrá hasta que este proyecto obtenga autorización, documentación
+  de API y credenciales verificadas de alguno de ellos. Mientras tanto
+  `REAL_EXECUTION_ENABLED` permanece en `false`.
 - Autenticación de usuarios (login/JWT) — los modelos y utilidades de
   seguridad (hash de contraseñas, cifrado de credenciales) existen, pero no
   hay endpoints de login todavía.

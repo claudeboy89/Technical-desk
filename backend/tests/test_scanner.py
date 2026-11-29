@@ -170,7 +170,7 @@ def test_scanner_tick_collects_due_agents_and_detects_arbitrage(db_session, monk
         "tick-c": _FixedConnector([_snapshot("evt-1", "2", "4.20")]),
     }
     monkeypatch.setattr(
-        "app.services.quote_collector.get_quote_connector", lambda slug: connectors[slug]
+        "app.services.quote_collector.get_quote_connector", lambda operator: connectors[operator.slug]
     )
 
     result = run_scanner_tick(db_session, now=NOW)
@@ -201,7 +201,7 @@ def test_scanner_tick_isolates_one_agents_failure_from_the_others(db_session, mo
         "iso-b": _FixedConnector([_snapshot("evt-2", "1", "2.50")]),
     }
     monkeypatch.setattr(
-        "app.services.quote_collector.get_quote_connector", lambda slug: connectors[slug]
+        "app.services.quote_collector.get_quote_connector", lambda operator: connectors[operator.slug]
     )
 
     result = run_scanner_tick(db_session, now=NOW)
@@ -238,7 +238,7 @@ def test_scanner_tick_skips_paused_agent_but_runs_others(db_session, monkeypatch
             return []
 
     monkeypatch.setattr(
-        "app.services.quote_collector.get_quote_connector", lambda slug: TrackingConnector(slug)
+        "app.services.quote_collector.get_quote_connector", lambda operator: TrackingConnector(operator.slug)
     )
 
     run_scanner_tick(db_session, now=NOW)

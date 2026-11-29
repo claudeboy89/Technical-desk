@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Enum, Integer, String
+from sqlalchemy import JSON, Boolean, Enum, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -27,6 +27,13 @@ class Operator(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     connector_type: Mapped[ConnectorType] = mapped_column(
         Enum(ConnectorType), default=ConnectorType.SIMULATED, nullable=False
     )
+    # Separate from connector_type (which only records *intent*): a human
+    # sign-off that this operator's real connector — if one is even
+    # registered in code — has been checked for authorization, security
+    # and correctness (section 17 Fase 7). Both this flag AND a real
+    # connector class must be present, AND REAL_EXECUTION_ENABLED must be
+    # on, before any real connector is ever used (see connectors/*/registry.py).
+    connector_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     available_sports: Mapped[list] = mapped_column(JSON, default=list)
     available_markets: Mapped[list] = mapped_column(JSON, default=list)

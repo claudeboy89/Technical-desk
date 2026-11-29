@@ -7,6 +7,7 @@ from app.api.routes import (
     config,
     executions,
     health,
+    operator_sessions,
     operators,
     opportunities,
     scanner,
@@ -33,3 +34,4 @@ app.include_router(opportunities.router)
 app.include_router(executions.router)
 app.include_router(bankroll.router)
 app.include_router(scanner.router)
+app.include_router(operator_sessions.router)

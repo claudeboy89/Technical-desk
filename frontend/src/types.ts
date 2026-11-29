@@ -14,6 +14,7 @@ export interface Operator {
   jurisdiction: string | null;
   status: OperatorStatus;
   connector_type: ConnectorType;
+  connector_verified: boolean;
   available_sports: string[];
   available_markets: string[];
   max_poll_frequency_seconds: number;

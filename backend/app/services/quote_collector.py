@@ -97,7 +97,7 @@ def collect_for_agent(db: Session, agent: Agent, now: datetime) -> CollectionRes
     configuration = agent.configuration
 
     try:
-        connector = get_quote_connector(operator.slug)
+        connector = get_quote_connector(operator)
         snapshots = connector.fetch_quotes(
             sport_slugs=configuration.sport_slugs if configuration else [],
             market_slugs=configuration.market_slugs if configuration else [],

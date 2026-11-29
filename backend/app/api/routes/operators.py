@@ -4,10 +4,12 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.models.agent import Agent, AgentConfiguration
+from app.models.audit_log import AuditLog
 from app.models.enums import AgentStatus
 from app.models.operator import Operator
+from app.models.user import User
 from app.schemas.operator import OperatorCreate, OperatorRead, OperatorUpdate
 
 router = APIRouter(prefix="/operators", tags=["operators"])
@@ -47,12 +49,33 @@ def create_operator(payload: OperatorCreate, db: Session = Depends(get_db)) -> O
 
 @router.patch("/{operator_id}", response_model=OperatorRead)
 def update_operator(
-    operator_id: uuid.UUID, payload: OperatorUpdate, db: Session = Depends(get_db)
+    operator_id: uuid.UUID,
+    payload: OperatorUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> Operator:
     operator = db.get(Operator, operator_id)
     if operator is None:
         raise HTTPException(status_code=404, detail="Operator not found")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    if "connector_verified" in changes and changes["connector_verified"] != operator.connector_verified:
+        # This flag is the human sign-off that gates real money ever
+        # moving through this operator's connector (section 17 Fase 7) —
+        # every change to it is audited, not just silently applied.
+        db.add(
+            AuditLog(
+                user_id=user.id,
+                action="connector_verified_changed",
+                entity_type="operator",
+                entity_id=str(operator.id),
+                details={
+                    "operator_slug": operator.slug,
+                    "from": operator.connector_verified,
+                    "to": changes["connector_verified"],
+                },
+            )
+        )
+    for field, value in changes.items():
         setattr(operator, field, value)
     db.add(operator)
     db.commit()

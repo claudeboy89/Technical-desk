@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Card, EmptyState, ErrorBanner } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner } from "../components/ui";
 import { apiErrorMessage } from "../lib/apiError";
 import { api } from "../lib/api";
 import type { ConnectorType, Operator, OperatorStatus } from "../types";
@@ -15,6 +15,7 @@ const CONNECTOR_OPTIONS: ConnectorType[] = [
 
 export function Operators() {
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [sessionStatus, setSessionStatus] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -27,7 +28,18 @@ export function Operators() {
     setLoading(true);
     api
       .get<Operator[]>("/operators")
-      .then((res) => setOperators(res.data))
+      .then(async (res) => {
+        setOperators(res.data);
+        const statuses = await Promise.all(
+          res.data.map((op) =>
+            api
+              .get(`/operators/${op.id}/session`)
+              .then(() => [op.id, true] as const)
+              .catch(() => [op.id, false] as const),
+          ),
+        );
+        setSessionStatus(Object.fromEntries(statuses));
+      })
       .catch((err) => setError(apiErrorMessage(err)))
       .finally(() => setLoading(false));
   };
@@ -64,6 +76,48 @@ export function Operators() {
   const updateConnector = async (operator: Operator, connector_type: ConnectorType) => {
     try {
       await api.patch(`/operators/${operator.id}`, { connector_type });
+      load();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    }
+  };
+
+  const toggleVerified = async (operator: Operator) => {
+    const next = !operator.connector_verified;
+    if (
+      next &&
+      !confirm(
+        `¿Confirmas que el conector real de ${operator.name} fue revisado (permisos, seguridad y funcionamiento) y puede marcarse como verificado? Esta acción queda auditada.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.patch(`/operators/${operator.id}`, { connector_verified: next });
+      load();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    }
+  };
+
+  const configureSession = async (operator: Operator) => {
+    const username = prompt(`Usuario/API key para ${operator.name}:`);
+    if (!username) return;
+    const password = prompt(`Contraseña/secreto para ${operator.name} (quedará cifrado):`) ?? "";
+    try {
+      await api.put(`/operators/${operator.id}/session`, {
+        credentials: { username, password },
+      });
+      load();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    }
+  };
+
+  const clearSession = async (operator: Operator) => {
+    if (!confirm(`¿Eliminar la sesión guardada de ${operator.name}?`)) return;
+    try {
+      await api.delete(`/operators/${operator.id}/session`);
       load();
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -139,6 +193,8 @@ export function Operators() {
                 <th className="py-2">Nombre</th>
                 <th>País</th>
                 <th>Conector</th>
+                <th>Verificado</th>
+                <th>Sesión</th>
                 <th>Estado</th>
                 <th>Errores</th>
                 <th></th>
@@ -164,6 +220,30 @@ export function Operators() {
                         </option>
                       ))}
                     </select>
+                  </td>
+                  <td>
+                    <label className="flex items-center gap-1.5 text-xs text-gray-300">
+                      <input
+                        type="checkbox"
+                        checked={op.connector_verified}
+                        onChange={() => toggleVerified(op)}
+                      />
+                      {op.connector_verified ? "Sí" : "No"}
+                    </label>
+                  </td>
+                  <td>
+                    {sessionStatus[op.id] ? (
+                      <div className="flex items-center gap-2">
+                        <Badge value="guardada" />
+                        <Button variant="danger" onClick={() => clearSession(op)}>
+                          Borrar
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="secondary" onClick={() => configureSession(op)}>
+                        Configurar
+                      </Button>
+                    )}
                   </td>
                   <td>
                     <select

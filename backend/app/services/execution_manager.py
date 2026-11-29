@@ -309,7 +309,7 @@ def submit_execution(
             continue
 
         operator = db.query(Operator).filter(Operator.id == leg.operator_id).one()
-        connector: OperatorExecutionConnector = connector_resolver(operator.slug)
+        connector: OperatorExecutionConnector = connector_resolver(operator)
         request = PlaceBetRequest(
             idempotency_key=leg.idempotency_key,
             operator_id=operator.slug,
@@ -358,7 +358,7 @@ def reconcile_execution(
         if leg.status not in UNRESOLVED_LEG_STATUSES:
             continue
         operator = db.query(Operator).filter(Operator.id == leg.operator_id).one()
-        connector = connector_resolver(operator.slug)
+        connector = connector_resolver(operator)
         result = connector.check_bet_status(leg.idempotency_key)
         if result.outcome in UNRESOLVED_LEG_STATUSES:
             continue
