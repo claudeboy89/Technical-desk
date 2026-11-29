@@ -1,0 +1,98 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: surebet
+      POSTGRES_PASSWORD: surebet
+      POSTGRES_DB: surebet_scanner
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U surebet"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file:
+      # Copy backend/.env.example to backend/.env first and fill in
+      # CREDENTIALS_ENCRYPTION_KEY — see README "Instalación y despliegue".
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://surebet:surebet@postgres:5432/surebet_scanner
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    # Both seed scripts are idempotent (skip rows that already exist), so
+    # it's safe to run them on every container start, not just the first.
+    command: >
+      sh -c "alembic upgrade head &&
+             python scripts/seed_operators.py &&
+             python scripts/seed_reference_data.py &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://surebet:surebet@postgres:5432/surebet_scanner
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: celery -A app.workers.celery_app worker --loglevel=info
+
+  beat:
+    # The scanner's scheduler (section 4): every 5s it decides which
+    # agents are due and dispatches scanner.tick to `worker`. Without
+    # this service the scanner never runs on its own — only manual
+    # POST /scanner/tick or POST /agents/{id}/run would collect anything.
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql+psycopg2://surebet:surebet@postgres:5432/surebet_scanner
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: celery -A app.workers.celery_app beat --loglevel=info
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Must match wherever `backend` is actually reachable from the
+        # *browser* (not from inside the Docker network) — localhost:8000
+        # only works when both are published to the same host.
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    ports:
+      - "4173:4173"
+
+volumes:
+  postgres_data:
