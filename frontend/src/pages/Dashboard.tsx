@@ -3,11 +3,12 @@ import { Badge, Card, EmptyState, ErrorBanner } from "../components/ui";
 import { api } from "../lib/api";
 import { apiErrorMessage } from "../lib/apiError";
 import { formatCOP } from "../lib/format";
-import type { Bankroll, Operator, Surebet } from "../types";
+import type { Agent, Bankroll, Operator, Surebet } from "../types";
 
 export function Dashboard() {
   const [apiStatus, setApiStatus] = useState<"checking" | "ok" | "down">("checking");
   const [operators, setOperators] = useState<Operator[]>([]);
+  const [agentByOperatorId, setAgentByOperatorId] = useState<Record<string, Agent>>({});
   const [bankroll, setBankroll] = useState<Bankroll | null>(null);
   const [prematchCount, setPrematchCount] = useState(0);
   const [liveCount, setLiveCount] = useState(0);
@@ -20,6 +21,13 @@ export function Dashboard() {
       .catch(() => setApiStatus("down"));
 
     api.get<Operator[]>("/operators").then((res) => setOperators(res.data));
+    // The operator's own `status` field is never updated once an agent
+    // starts/stops collecting (only Agent.status is — see app/services/scanner.py),
+    // so whether an operator is actually scanning is read from its agent,
+    // the same way the Agents page does, not from Operator.status.
+    api
+      .get<Agent[]>("/agents")
+      .then((res) => setAgentByOperatorId(Object.fromEntries(res.data.map((a) => [a.operator_id, a]))));
     api.get<Bankroll>("/bankroll").then((res) => setBankroll(res.data));
     api
       .get<Surebet[]>("/opportunities/prematch")
@@ -78,7 +86,7 @@ export function Dashboard() {
             {operators.map((op) => (
               <li key={op.id} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-gray-100">{op.name}</span>
-                <Badge value={op.status} />
+                <Badge value={agentByOperatorId[op.id]?.status ?? "stopped"} />
               </li>
             ))}
           </ul>
