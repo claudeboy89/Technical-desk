@@ -27,7 +27,11 @@ class Settings(BaseSettings):
     # until explicitly turned on per the project's phased rollout (Fase 7).
     real_execution_enabled: bool = False
 
-    cors_allow_origins: list[str] = ["http://localhost:5173"]
+    # 5173 is `npm run dev` (Vite dev server); 4173 is `vite preview`, which
+    # is what the frontend's Docker image actually serves on (see
+    # docker-compose.yml) — both must be allowed for either workflow to work
+    # without editing this file.
+    cors_allow_origins: list[str] = ["http://localhost:5173", "http://localhost:4173"]
 
 
 @lru_cache
