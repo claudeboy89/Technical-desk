@@ -30,8 +30,17 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env   # y generar CREDENTIALS_ENCRYPTION_KEY (ver comentario en el archivo)
 .venv/bin/alembic upgrade head
-.venv/bin/python scripts/seed_operators.py   # carga BetPlay, Wplay, 1xBet, Stake, Betsson, Codere
+.venv/bin/python scripts/seed_operators.py        # carga BetPlay, Wplay, 1xBet, Stake, Betsson, Codere
+.venv/bin/python scripts/seed_reference_data.py   # carga Sport/Market (football/1x2) que el detector necesita
 .venv/bin/uvicorn app.main:app --reload
+```
+
+Para que el scanner recolecte y detecte automáticamente (no solo con
+`POST /scanner/tick` manual) hace falta Redis y, en procesos aparte:
+
+```bash
+.venv/bin/celery -A app.workers.celery_app worker --loglevel=info
+.venv/bin/celery -A app.workers.celery_app beat --loglevel=info
 ```
 
 Tests:
@@ -63,7 +72,8 @@ docker compose up --build
 - **Fase 3** (motor de surebets y pruebas matemáticas): completada — ver más abajo.
 - **Fase 4** (ExecutionManager, simulador y estados de ejecución): completada — ver más abajo.
 - **Fase 5** (interfaz React y conexión con backend): completada — ver más abajo.
-- Fases 6–8: pendientes.
+- **Fase 6** (agentes independientes por operador): completada — ver más abajo.
+- Fases 7–8: pendientes.
 
 ### Qué incluye la Fase 2
 
@@ -228,10 +238,59 @@ Esa verificación encontró y corrigió tres fallos reales:
    viewports angostos — ahora cada tabla tiene su propio scroll
    horizontal contenido.
 
+### Qué incluye la Fase 6
+
+- **Conector de cuotas simulado** (`backend/app/connectors/quotes/`):
+  interfaz `OperatorQuoteConnector` + `SimulatedQuoteConnector`, el único
+  conector permitido mientras ningún operador tenga una integración
+  autorizada verificada (sección 15). Sus cuotas son deterministas (hash
+  de operador+fixture+selección+bucket de 30s, sin RNG), así que la
+  recolección es 100% reproducible en los tests. Los eventos demo viven
+  en `fixtures.py`, claramente marcados como datos simulados, nunca como
+  cuotas reales.
+- **`quote_collector.py`**: recolecta por agente, aisla fallos (una
+  excepción del conector de un operador se registra en `last_error`/
+  `consecutive_errors` de *ese* agente, sin afectar a los demás), y
+  auto-pausa el agente a `ERROR` tras 5 fallos consecutivos.
+- **`surebet_detector.py`**: conecta el motor de la Fase 3 a las cuotas
+  reales recolectadas — elige la mejor cuota por selección entre
+  operadores, evalúa el arbitraje, y mantiene la tabla `surebets` (crea,
+  actualiza o expira según corresponda) en vez de requerir carga manual.
+- **`scanner.py`**: el orquestador de cada ciclo. `effective_poll_interval_seconds`
+  respeta siempre el límite del operador aunque el usuario configure un
+  intervalo más rápido (sección 4), y lo reporta (`poll_interval_clamped`)
+  para que la UI lo muestre. `should_run_now` respeta días/horario activo
+  y el intervalo efectivo por agente. `run_scanner_tick` corre cada
+  agente que corresponda de forma aislada y luego detecta arbitraje
+  sobre lo recolectado.
+- Un único beat de Celery cada 5s (`celery -A app.workers.celery_app beat`
+  + `worker`) decide en cada vuelta qué agentes están debidos — cambiar
+  el intervalo de un agente no requiere reconfigurar Celery.
+- Endpoints nuevos: `POST /scanner/tick` (corre un ciclo completo ahora,
+  útil donde no hay beat corriendo) y `POST /agents/{id}/run` (fuerza la
+  recolección de un solo agente). La página Agentes ahora muestra
+  cuándo un intervalo quedó limitado por el operador y tiene un botón
+  "Ejecutar ahora"; Scanner tiene "Ejecutar ciclo ahora".
+- **Corrección de diseño**: se eliminó `AgentConfiguration.enabled`
+  (migración `381a520a6aed`) — duplicaba `Agent.status` sin que la UI de
+  la Fase 5 lo expusiera nunca, por lo que un agente "activado" desde la
+  interfaz jamás habría escaneado. `Agent.status == RUNNING` es ahora la
+  única fuente de verdad.
+- 29 tests nuevos (80 en total) cubriendo el simulador determinista, el
+  aislamiento de fallos por agente (la prueba central: si un operador
+  falla, los demás agentes recolectan igual), el clamping de intervalos,
+  ventanas de horario, detección/expiración de surebets, y los endpoints
+  nuevos.
+
+**Verificado contra Postgres y Redis reales**, no solo con tests: activé
+3 de los 6 operadores sembrados (BetPlay con un intervalo más rápido que
+su límite, para forzar el clamping), corrí `POST /scanner/tick`, y el
+sistema detectó automáticamente 3 oportunidades reales (2 prepartido, 1
+en vivo) con ROI calculado por el motor de la Fase 3 — confirmado también
+visualmente en la UI (Agentes, Oportunidades, Scanner).
+
 ### Lo que NO está implementado todavía (pendiente de fases siguientes)
 
-- Agentes recolectores reales por operador y tareas Celery periódicas
-  (Fase 6). El worker Celery arranca pero no tiene tareas registradas aún.
 - Conectores de ejecución reales — permanecerán deshabilitados
   (`REAL_EXECUTION_ENABLED=false`) hasta validar permisos y seguridad
   (Fase 7).

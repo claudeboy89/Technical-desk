@@ -45,7 +45,6 @@ class AgentConfiguration(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         UUID(as_uuid=True), ForeignKey("agents.id", ondelete="CASCADE"), unique=True, nullable=False
     )
     poll_interval_seconds: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
-    enabled: Mapped[bool] = mapped_column(default=True, nullable=False)
     active_days: Mapped[list] = mapped_column(JSON, default=lambda: list(range(7)))
     active_from: Mapped[str | None] = mapped_column(String(5))  # "HH:MM"
     active_to: Mapped[str | None] = mapped_column(String(5))

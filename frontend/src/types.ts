@@ -28,7 +28,6 @@ export type AgentStatus = "running" | "paused" | "stopped" | "error";
 
 export interface AgentConfiguration {
   poll_interval_seconds: number;
-  enabled: boolean;
   active_days: number[];
   active_from: string | null;
   active_to: string | null;
@@ -46,6 +45,8 @@ export interface Agent {
   last_error: string | null;
   consecutive_errors: number;
   configuration: AgentConfiguration | null;
+  effective_poll_interval_seconds: number;
+  poll_interval_clamped: boolean;
 }
 
 export type MatchPhase = "prematch" | "live";

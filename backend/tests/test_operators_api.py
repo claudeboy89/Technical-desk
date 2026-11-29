@@ -12,7 +12,7 @@ def test_create_operator_also_creates_agent_and_configuration(client):
     matching = [a for a in agents if a["operator_id"] == operator["id"]]
     assert len(matching) == 1
     assert matching[0]["status"] == "stopped"
-    assert matching[0]["configuration"]["enabled"] is False
+    assert matching[0]["configuration"]["poll_interval_seconds"] == 60
 
 
 def test_duplicate_slug_is_rejected(client):

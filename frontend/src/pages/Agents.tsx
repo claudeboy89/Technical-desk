@@ -17,6 +17,8 @@ export function Agents() {
   const [operators, setOperators] = useState<Record<string, Operator>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [lastRunNote, setLastRunNote] = useState<Record<string, string>>({});
 
   const load = () => {
     setLoading(true);
@@ -55,6 +57,24 @@ export function Agents() {
       load();
     } catch (err) {
       setError(apiErrorMessage(err));
+    }
+  };
+
+  const runNow = async (agent: Agent) => {
+    setRunningId(agent.id);
+    try {
+      const res = await api.post(`/agents/${agent.id}/run`);
+      setLastRunNote((prev) => ({
+        ...prev,
+        [agent.id]: res.data.success
+          ? `${res.data.quotes_collected} cuotas recolectadas`
+          : `Error: ${res.data.error}`,
+      }));
+      load();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setRunningId(null);
     }
   };
 
@@ -104,6 +124,11 @@ export function Agents() {
                       onBlur={(e) => updateInterval(agent, Number(e.target.value))}
                       className="w-20 rounded border border-surface-border bg-surface px-2 py-1 text-xs text-gray-200"
                     />
+                    {agent.poll_interval_clamped && (
+                      <div className="mt-1 text-xs text-amber-400">
+                        Limitado a {agent.effective_poll_interval_seconds}s por el operador
+                      </div>
+                    )}
                   </td>
                   <td>
                     <input
@@ -117,8 +142,20 @@ export function Agents() {
                   <td className="max-w-xs truncate text-xs text-gray-500" title={agent.last_error ?? ""}>
                     {agent.last_error ?? "—"}
                   </td>
-                  <td className="text-xs text-gray-400">{formatDateTime(agent.last_run_at)}</td>
-                  <td className="text-right">
+                  <td className="text-xs text-gray-400">
+                    {formatDateTime(agent.last_run_at)}
+                    {lastRunNote[agent.id] && (
+                      <div className="text-gray-500">{lastRunNote[agent.id]}</div>
+                    )}
+                  </td>
+                  <td className="space-x-2 text-right whitespace-nowrap">
+                    <Button
+                      variant="secondary"
+                      disabled={runningId === agent.id}
+                      onClick={() => runNow(agent)}
+                    >
+                      {runningId === agent.id ? "Ejecutando..." : "Ejecutar ahora"}
+                    </Button>
                     <Button variant="secondary" onClick={() => toggleStatus(agent)}>
                       {agent.status === "running" ? "Pausar" : "Activar"}
                     </Button>

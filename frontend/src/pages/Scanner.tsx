@@ -4,6 +4,13 @@ import { api } from "../lib/api";
 import { apiErrorMessage } from "../lib/apiError";
 import type { Agent, RuntimeConfig, Surebet } from "../types";
 
+interface TickSummary {
+  agents_run: number;
+  quotes_collected: number;
+  agents_failed: number;
+  surebets_active: number;
+}
+
 export function Scanner() {
   const [config, setConfig] = useState<RuntimeConfig | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -11,6 +18,8 @@ export function Scanner() {
   const [liveCount, setLiveCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [ticking, setTicking] = useState(false);
+  const [lastTick, setLastTick] = useState<TickSummary | null>(null);
 
   const load = () => {
     Promise.all([
@@ -45,6 +54,20 @@ export function Scanner() {
     }
   };
 
+  const runTick = async () => {
+    setTicking(true);
+    setError(null);
+    try {
+      const res = await api.post<TickSummary>("/scanner/tick");
+      setLastTick(res.data);
+      load();
+    } catch (err) {
+      setError(apiErrorMessage(err));
+    } finally {
+      setTicking(false);
+    }
+  };
+
   const runningAgents = agents.filter((a) => a.status === "running").length;
 
   return (
@@ -62,10 +85,22 @@ export function Scanner() {
               {config?.scanner_enabled ? "Encendido" : "Apagado"}
             </div>
           </div>
-          <Button onClick={toggleScanner} disabled={!config || toggling}>
-            {config?.scanner_enabled ? "Apagar" : "Encender"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={runTick} disabled={ticking}>
+              {ticking ? "Ejecutando..." : "Ejecutar ciclo ahora"}
+            </Button>
+            <Button onClick={toggleScanner} disabled={!config || toggling}>
+              {config?.scanner_enabled ? "Apagar" : "Encender"}
+            </Button>
+          </div>
         </div>
+        {lastTick && (
+          <p className="mt-3 text-xs text-gray-400">
+            Último ciclo: {lastTick.agents_run} agentes ejecutados, {lastTick.quotes_collected}{" "}
+            cuotas recolectadas, {lastTick.agents_failed} fallidos, {lastTick.surebets_active}{" "}
+            oportunidades activas.
+          </p>
+        )}
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -86,9 +121,11 @@ export function Scanner() {
       </div>
 
       <p className="text-xs text-gray-500">
-        Los agentes recolectores reales por operador (consulta periódica de cuotas) se
-        implementan en la Fase 6 — hoy este panel refleja la configuración y los datos que ya
-        existan en el sistema.
+        Cada agente recolecta cuotas de forma independiente según su propio intervalo (ver
+        Agentes). En este contenedor de desarrollo no hay un worker Celery corriendo en segundo
+        plano, así que el ciclo automático no avanza solo — usa "Ejecutar ahora" en Agentes para
+        forzar una recolección puntual. En producción (`celery -A app.workers.celery_app beat`
+        + `worker`), esto ocurre solo cada pocos segundos mientras el scanner esté encendido.
       </p>
     </div>
   );

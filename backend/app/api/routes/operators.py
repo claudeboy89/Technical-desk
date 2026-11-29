@@ -39,7 +39,7 @@ def create_operator(payload: OperatorCreate, db: Session = Depends(get_db)) -> O
     db.add(agent)
     db.flush()
 
-    db.add(AgentConfiguration(agent_id=agent.id, enabled=False))
+    db.add(AgentConfiguration(agent_id=agent.id))
     db.commit()
     db.refresh(operator)
     return operator

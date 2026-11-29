@@ -46,7 +46,7 @@ def run() -> None:
             db.add(agent)
             db.flush()
 
-            db.add(AgentConfiguration(agent_id=agent.id, enabled=False))
+            db.add(AgentConfiguration(agent_id=agent.id))
             print(f"created: {data['slug']}")
 
         db.commit()

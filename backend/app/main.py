@@ -1,7 +1,16 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import agents, bankroll, config, executions, health, operators, opportunities
+from app.api.routes import (
+    agents,
+    bankroll,
+    config,
+    executions,
+    health,
+    operators,
+    opportunities,
+    scanner,
+)
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -23,3 +32,4 @@ app.include_router(agents.router)
 app.include_router(opportunities.router)
 app.include_router(executions.router)
 app.include_router(bankroll.router)
+app.include_router(scanner.router)
