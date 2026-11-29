@@ -61,7 +61,8 @@ docker compose up --build
 - **Fase 1** (diagnóstico): completada — repositorio estaba vacío.
 - **Fase 2** (estructura y modelos de datos): completada — ver más abajo.
 - **Fase 3** (motor de surebets y pruebas matemáticas): completada — ver más abajo.
-- Fases 4–8: pendientes.
+- **Fase 4** (ExecutionManager, simulador y estados de ejecución): completada — ver más abajo.
+- Fases 5–8: pendientes.
 
 ### Qué incluye la Fase 2
 
@@ -117,10 +118,65 @@ de reglas de liquidación", "apuestas anuladas" y "diferencias de periodo y
 formato" (sección 5) se resuelven en la reconciliación de la Fase 4
 (ExecutionManager), no en el motor matemático.
 
+### Qué incluye la Fase 4
+
+- **Simulador de operadores** (`backend/app/connectors/execution/`):
+  interfaz `OperatorExecutionConnector` (`place_bet`/`check_bet_status`)
+  y un `SimulatedExecutionConnector` en memoria que reproduce los 5
+  resultados posibles de una apuesta (aceptada, rechazada, pendiente,
+  desconocida, fallo de conexión) de forma determinista por
+  `idempotency_key` — ningún dinero real se mueve mientras
+  `REAL_EXECUTION_ENABLED=false` (el registro de conectores en
+  `registry.py` fuerza esto).
+- **ExecutionManager** (`backend/app/services/execution_manager.py`)
+  implementando las 7 etapas de la sección 8:
+  1. `select_surebet` (selección).
+  2+3. `validate_execution` — **re-consulta la cuota más reciente** en la
+     tabla `quotes` para cada pata (con fallback al snapshot de
+     detección) y vuelve a correr el motor de la Fase 3; si el arbitraje
+     desapareció o las cuotas están desactualizadas, bloquea la
+     operación (`FAILED`) en vez de dejarla avanzar.
+  4. `prepare_execution` — materializa el plan validado en filas
+     `ExecutionLeg`, idempotente.
+  5. `authorize_execution` — reserva el capital en el `Bankroll`
+     (sección 10) y exige autorización explícita antes de poder enviar
+     nada.
+  6. `submit_execution` — envía cada pata **una sola vez** vía el
+     conector; un fallo de conexión marca la pata como `unknown` sin
+     reintentar jamás automáticamente.
+  7. `reconcile_execution` — consulta (nunca reenvía) el estado de patas
+     `pending`/`unknown` y recalcula el estado global.
+  - Protección de operaciones incompletas (sección 9): `compute_exposure`
+    calcula el capital comprometido y las selecciones sin cobertura;
+    `find_coverage_alternatives` sugiere (sin ejecutar nunca) cuotas de
+    otros operadores para cubrir la exposición; `close_with_exposure`
+    cierra explícitamente una operación `PARTIAL` sin apostar nada más
+    por su cuenta.
+  - `bankroll_service.py`: único punto que mueve capital entre
+    disponible/reservado/comprometido, y liquida una pata (`settle_leg`)
+    sin contar ganancia hasta la liquidación real (sección 10).
+- Endpoints REST (`/executions`, `/executions/{id}/validate|prepare|
+  authorize|submit|reconcile|cancel|close-with-exposure`,
+  `/executions/{id}/exposure`, `/executions/{id}/coverage-alternatives`,
+  `/bankroll`) — probados tanto con `TestClient` como contra un servidor
+  Uvicorn real (flujo completo validado manualmente: 1.000.000 COP
+  distribuidos en 3 patas, ROI 10.96 %, suma exacta).
+- 14 tests nuevos (50 en total) cubriendo: cambios de cuotas que bloquean
+  la validación, cuotas desactualizadas, autorización obligatoria,
+  solicitudes duplicadas (nunca se reenvía una pata resuelta), rechazo de
+  apuestas y cálculo de exposición, fallos de conexión, recuperación de
+  estados desconocidos sin reenvío, cancelación con liberación de
+  capital, y liquidación que solo entonces cuenta como ganancia.
+
+**Nota de alcance:** no existe todavía un flujo de login (ver limitación
+de autenticación, abajo), así que la API atribuye toda ejecución a un
+usuario de desarrollo único. La liquidación (`settle_leg`) es un punto de
+entrada manual/de prueba — no hay un feed de resultados en vivo que la
+dispare automáticamente (eso requeriría una integración adicional, fuera
+del alcance de esta fase).
+
 ### Lo que NO está implementado todavía (pendiente de fases siguientes)
 
-- ExecutionManager, simulador de operadores y máquina de estados de
-  ejecución (Fase 4).
 - El resto de las pantallas de la interfaz (Scanner, Oportunidades,
   Ejecución, Historial, Capital, Operadores, Agentes, Configuración) —
   solo existen como placeholders navegables (Fase 5).

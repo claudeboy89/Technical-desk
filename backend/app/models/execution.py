@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String
+from sqlalchemy import JSON, DateTime, Enum, ForeignKey, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -31,6 +31,12 @@ class Execution(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     requested_capital: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     revalidated_roi_percent: Mapped[float | None] = mapped_column(Numeric(10, 4))
     expected_profit: Mapped[float | None] = mapped_column(Numeric(14, 2))
+
+    # Snapshot of the evaluate_surebet() result produced by validate():
+    # [{"operator_id", "selection", "odds", "effective_odds", "stake"}, ...]
+    # prepare() turns this into ExecutionLeg rows without recomputing it.
+    validated_legs: Mapped[list | None] = mapped_column(JSON)
+    last_error: Mapped[str | None] = mapped_column(String(1024))
 
     authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     authorized_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
