@@ -11,6 +11,7 @@ from app.api.routes import (
     operator_sessions,
     operators,
     opportunities,
+    radar,
     scanner,
 )
 from app.core.config import get_settings
@@ -37,3 +38,4 @@ app.include_router(executions.router)
 app.include_router(bankroll.router)
 app.include_router(scanner.router)
 app.include_router(operator_sessions.router)
+app.include_router(radar.router)

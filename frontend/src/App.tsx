@@ -10,6 +10,7 @@ import { History } from "./pages/History";
 import { Login } from "./pages/Login";
 import { Operators } from "./pages/Operators";
 import { Opportunities } from "./pages/Opportunities";
+import { Radar } from "./pages/Radar";
 import { Register } from "./pages/Register";
 import { Scanner } from "./pages/Scanner";
 import { Settings } from "./pages/Settings";
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/scanner" element={<Scanner />} />
           <Route path="/opportunities/prematch" element={<Opportunities phase="prematch" />} />
           <Route path="/opportunities/live" element={<Opportunities phase="live" />} />
+          <Route path="/radar" element={<Radar />} />
           <Route path="/execution" element={<ExecutionsList />} />
           <Route path="/execution/:id" element={<ExecutionDetail />} />
           <Route path="/history" element={<History />} />

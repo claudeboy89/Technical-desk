@@ -8,6 +8,7 @@ from app.models.notification import Notification
 from app.models.operator import Operator
 from app.models.operator_session import OperatorSession
 from app.models.quote import Quote
+from app.models.radar_alert import RadarAlert
 from app.models.runtime_config import RuntimeConfig
 from app.models.sport import Sport
 from app.models.surebet import Surebet
@@ -27,6 +28,7 @@ __all__ = [
     "Operator",
     "OperatorSession",
     "Quote",
+    "RadarAlert",
     "RuntimeConfig",
     "Sport",
     "Surebet",

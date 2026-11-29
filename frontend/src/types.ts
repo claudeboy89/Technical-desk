@@ -166,6 +166,30 @@ export interface Bankroll {
   realized_loss: string;
 }
 
+export interface RadarLeg {
+  bookmaker: string;
+  selection: string;
+  odds: string;
+}
+
+export interface RadarAlert {
+  id: string;
+  sport_key: string;
+  competition: string;
+  home_team: string;
+  away_team: string;
+  starts_at: string;
+  legs: RadarLeg[];
+  implied_probability_sum: number;
+  roi_percent: number;
+  detected_at: string;
+}
+
+export interface RadarScanResult {
+  events_checked: number;
+  alerts_found: RadarAlert[];
+}
+
 export interface RuntimeConfig {
   scanner_enabled: boolean;
   prematch_scan_interval_seconds: number;

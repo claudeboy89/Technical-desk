@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { to: "/scanner", label: "Scanner" },
   { to: "/opportunities/prematch", label: "Oportunidades prepartido" },
   { to: "/opportunities/live", label: "Oportunidades en vivo" },
+  { to: "/radar", label: "Radar (experimental)" },
   { to: "/execution", label: "Ejecución" },
   { to: "/history", label: "Historial" },
   { to: "/bankroll", label: "Capital" },
