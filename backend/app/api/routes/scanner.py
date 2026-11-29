@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.schemas.scanner import ScannerTickResult
 from app.services.scanner import run_scanner_tick
 
@@ -11,7 +12,9 @@ router = APIRouter(prefix="/scanner", tags=["scanner"])
 
 
 @router.post("/tick", response_model=ScannerTickResult)
-def run_tick(db: Session = Depends(get_db)) -> ScannerTickResult:
+def run_tick(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> ScannerTickResult:
     """Manually runs one scanning cycle (collect + detect) right now,
     bypassing the Celery beat schedule — useful for environments where
     the beat/worker processes aren't running (e.g. this dev container) or

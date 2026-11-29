@@ -114,7 +114,7 @@ npm run dev
 ### Pruebas
 
 ```bash
-cd backend && .venv/bin/pytest          # 123 tests
+cd backend && .venv/bin/pytest          # 139 tests
 cd frontend && npm test                 # 40 tests (Vitest + Testing Library)
 ```
 
@@ -490,15 +490,20 @@ Se reemplazó el usuario de desarrollo único por autenticación real:
   registrados contra un servidor real, cada uno con su propio bankroll
   aislado, y 401 confirmado sin token.
 
-**Lo que NO cubre todavía:** `/operators`, `/agents`, `/opportunities`,
-`/scanner` y `/config` siguen abiertos sin autenticación — son
-infraestructura compartida (no hay un concepto de "dueño" para un
-operador o un agente en el diseño actual), así que protegerlos
-requeriría antes decidir un modelo de roles (`User.is_admin` ya existe
-en el modelo pero ningún endpoint lo usa todavía). No hay recuperación
-de contraseña, verificación de email, ni expiración/revocación de
-tokens antes de su vencimiento (24 h por defecto,
-`ACCESS_TOKEN_EXPIRE_MINUTES`).
+`/operators`, `/agents`, `/opportunities`, `/scanner` y `/config`
+también exigen ahora un token válido (16 tests nuevos que confirman 401
+sin token en cada uno). Son infraestructura compartida, no recursos por
+usuario — cualquier usuario autenticado puede leerlos y cambiarlos, sin
+distinción de roles: con un solo usuario en el sistema eso no es un
+problema, pero si en el futuro se registran varias personas sin
+confianza mutua, haría falta un modelo de permisos (`User.is_admin` ya
+existe en el modelo pero ningún endpoint lo usa todavía) antes de que
+cualquiera pueda, por ejemplo, apagar el escáner o cambiar el capital de
+otro.
+
+**Lo que NO cubre todavía:** no hay recuperación de contraseña,
+verificación de email, ni expiración/revocación de tokens antes de su
+vencimiento (24 h por defecto, `ACCESS_TOKEN_EXPIRE_MINUTES`).
 
 ### Lo que NO está implementado todavía
 

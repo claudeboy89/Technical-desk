@@ -20,12 +20,18 @@ def _slugify(name: str) -> str:
 
 
 @router.get("", response_model=list[OperatorRead])
-def list_operators(db: Session = Depends(get_db)) -> list[Operator]:
+def list_operators(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[Operator]:
     return db.query(Operator).order_by(Operator.name).all()
 
 
 @router.post("", response_model=OperatorRead, status_code=201)
-def create_operator(payload: OperatorCreate, db: Session = Depends(get_db)) -> Operator:
+def create_operator(
+    payload: OperatorCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Operator:
     """Create an operator and, per section 3, its logical agent instance
     and default configuration in the same step.
     """
@@ -84,7 +90,11 @@ def update_operator(
 
 
 @router.delete("/{operator_id}", status_code=204)
-def delete_operator(operator_id: uuid.UUID, db: Session = Depends(get_db)) -> None:
+def delete_operator(
+    operator_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
     operator = db.get(Operator, operator_id)
     if operator is None:
         raise HTTPException(status_code=404, detail="Operator not found")

@@ -3,9 +3,10 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.models.enums import MatchPhase, SurebetStatus
 from app.models.surebet import Surebet
+from app.models.user import User
 from app.schemas.surebet import SurebetRead
 
 router = APIRouter(prefix="/opportunities", tags=["opportunities"])
@@ -42,6 +43,7 @@ def list_opportunities(
     sport_slug: str | None = None,
     min_roi_percent: float | None = Query(None, ge=0),
     operator_id: uuid.UUID | None = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Surebet]:
     return _query(db, None, sport_slug, min_roi_percent, operator_id)
@@ -52,6 +54,7 @@ def list_prematch_opportunities(
     sport_slug: str | None = None,
     min_roi_percent: float | None = Query(None, ge=0),
     operator_id: uuid.UUID | None = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Surebet]:
     return _query(db, MatchPhase.PREMATCH, sport_slug, min_roi_percent, operator_id)
@@ -62,6 +65,7 @@ def list_live_opportunities(
     sport_slug: str | None = None,
     min_roi_percent: float | None = Query(None, ge=0),
     operator_id: uuid.UUID | None = None,
+    user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[Surebet]:
     return _query(db, MatchPhase.LIVE, sport_slug, min_roi_percent, operator_id)

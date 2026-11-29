@@ -5,9 +5,10 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.models.agent import Agent
 from app.models.enums import AgentStatus
+from app.models.user import User
 from app.schemas.agent import AgentConfigurationUpdate, AgentRead, AgentStatusUpdate
 from app.schemas.scanner import AgentRunResult
 from app.services.quote_collector import collect_for_agent
@@ -35,12 +36,18 @@ def _to_agent_read(agent: Agent) -> AgentRead:
 
 
 @router.get("", response_model=list[AgentRead])
-def list_agents(db: Session = Depends(get_db)) -> list[AgentRead]:
+def list_agents(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[AgentRead]:
     return [_to_agent_read(agent) for agent in db.query(Agent).all()]
 
 
 @router.get("/{agent_id}", response_model=AgentRead)
-def get_agent(agent_id: uuid.UUID, db: Session = Depends(get_db)) -> AgentRead:
+def get_agent(
+    agent_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AgentRead:
     agent = db.get(Agent, agent_id)
     if agent is None:
         raise HTTPException(status_code=404, detail="Agent not found")
@@ -49,7 +56,10 @@ def get_agent(agent_id: uuid.UUID, db: Session = Depends(get_db)) -> AgentRead:
 
 @router.patch("/{agent_id}/status", response_model=AgentRead)
 def update_agent_status(
-    agent_id: uuid.UUID, payload: AgentStatusUpdate, db: Session = Depends(get_db)
+    agent_id: uuid.UUID,
+    payload: AgentStatusUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> AgentRead:
     """Start/pause/stop a single agent without affecting any other
     operator's agent (section 4: 'pausar agentes individuales').
@@ -70,7 +80,11 @@ def update_agent_status(
 
 
 @router.post("/{agent_id}/run", response_model=AgentRunResult)
-def run_agent_now(agent_id: uuid.UUID, db: Session = Depends(get_db)) -> AgentRunResult:
+def run_agent_now(
+    agent_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AgentRunResult:
     """Collects this one agent right now, bypassing its configured
     interval/schedule — a manual override for testing or demoing the
     pipeline without waiting for the next scheduled tick. Does not
@@ -104,7 +118,10 @@ def run_agent_now(agent_id: uuid.UUID, db: Session = Depends(get_db)) -> AgentRu
 
 @router.patch("/{agent_id}/configuration", response_model=AgentRead)
 def update_agent_configuration(
-    agent_id: uuid.UUID, payload: AgentConfigurationUpdate, db: Session = Depends(get_db)
+    agent_id: uuid.UUID,
+    payload: AgentConfigurationUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> AgentRead:
     agent = db.get(Agent, agent_id)
     if agent is None:
