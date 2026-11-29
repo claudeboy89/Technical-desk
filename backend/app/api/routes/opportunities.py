@@ -1,7 +1,7 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user, get_db
 from app.models.enums import MatchPhase, SurebetStatus
@@ -19,7 +19,11 @@ def _query(
     min_roi_percent: float | None,
     operator_id: uuid.UUID | None,
 ):
-    q = db.query(Surebet).filter(Surebet.status == SurebetStatus.DETECTED)
+    q = (
+        db.query(Surebet)
+        .options(joinedload(Surebet.event))
+        .filter(Surebet.status == SurebetStatus.DETECTED)
+    )
     if match_phase is not None:
         q = q.filter(Surebet.match_phase == match_phase)
     if sport_slug is not None:

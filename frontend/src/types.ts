@@ -60,9 +60,21 @@ export interface SurebetLeg {
   fetched_at?: string;
 }
 
+export interface EventSummary {
+  competition: string;
+  home_team: string;
+  away_team: string;
+  starts_at: string;
+  is_live: boolean;
+  live_minute: number | null;
+  live_score_home: number | null;
+  live_score_away: number | null;
+}
+
 export interface Surebet {
   id: string;
   event_id: string;
+  event: EventSummary;
   sport_slug: string;
   market_slug: string;
   match_phase: MatchPhase;

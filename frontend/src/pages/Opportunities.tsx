@@ -109,7 +109,17 @@ export function Opportunities({ phase }: { phase: MatchPhase }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-medium text-gray-100">
-                      {opp.sport_slug} · {opp.market_slug}
+                      {opp.event.home_team} vs {opp.event.away_team}
+                    </div>
+                    <div className="text-xs text-gray-500">
+                      {opp.event.competition} · {opp.sport_slug} · {opp.market_slug}
+                      {opp.event.is_live && opp.event.live_minute != null && (
+                        <>
+                          {" "}
+                          · min. {opp.event.live_minute}&apos; ({opp.event.live_score_home}-
+                          {opp.event.live_score_away})
+                        </>
+                      )}
                     </div>
                     <div className="text-xs text-gray-500">
                       Detectada {formatDateTime(opp.detected_at)}

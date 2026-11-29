@@ -41,3 +41,4 @@ class Surebet(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     max_quote_age_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
 
     executions: Mapped[list["Execution"]] = relationship(back_populates="surebet")
+    event: Mapped["Event"] = relationship()
